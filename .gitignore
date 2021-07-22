@@ -1,0 +1,9 @@
+# Dependencies
+node_modules
+
+# yarn error logs
+yarn-error.log
+
+# Code coverage
+coverage
+src/config/local.config.ts
