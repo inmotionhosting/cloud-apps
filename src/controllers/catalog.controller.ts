@@ -6,7 +6,7 @@ export class CatalogController {
 	public async list ( req, res ) {
 		passThrough( res, async () => {
 			const response = await new CatalogService().get( req.path );
-			res.status( httpStatus.OK ).json( response );
+			res.status( httpStatus.OK ).send( response );
 		} );
 	}
 
@@ -16,8 +16,8 @@ export class CatalogController {
 			const response = await catalogService.getLogo( req.path );
 
 			res.set( 'Content-Type', 'image/png' );
-			res.set( 'Status', 200 );
 			res.set( 'Content-Length', response.length );
+			res.set( 'Cache-Control', 'public, max-age=3600' );
 			res.end( response );
 		} );
 	}
