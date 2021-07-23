@@ -6,7 +6,7 @@ const catalogController = new CatalogController();
 
 router
 	.get( /charts.*/, catalogController.list )
-	.get( '/logo', catalogController.getLogo )
+	.get( /logo.*/, catalogController.getLogo )
 	.get( /assets.*/, catalogController.list );
 
 export default router;

@@ -25,7 +25,7 @@ app.use( compression() );
 app.use( cors() );
 app.options( '*', cors() );
 
-app.use('/v1/cloud-apps', routes);
+app.use('/cloud-apps/v1', routes);
 
 app.use( ( req, res, next ) => {
 	next( new ApiError( httpStatus.NOT_FOUND, 'Not found' ) );

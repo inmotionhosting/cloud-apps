@@ -9,12 +9,16 @@ export class CatalogController {
 			res.status( httpStatus.OK ).json( response );
 		} );
 	}
-	public async getLogo( req, res ) {
+
+	public async getLogo ( req, res ) {
 		passThrough( res, async () => {
 			const catalogService = new CatalogService();
-			catalogService.setResourcePath( '/api/assetsvc/v1/ns/default' );
-			const response = await catalogService.get( req.path );
-			res.status( httpStatus.OK ).json( response );
+			const response = await catalogService.getLogo( req.path );
+
+			res.set( 'Content-Type', 'image/png' );
+			res.set( 'Status', 200 );
+			res.set( 'Content-Length', response.length );
+			res.end( response );
 		} );
 	}
 }
