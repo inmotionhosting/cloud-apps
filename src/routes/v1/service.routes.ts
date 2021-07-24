@@ -5,8 +5,10 @@ const router = express();
 const serviceController = new ServiceController();
 
 router
+	.get( '/:id', serviceController.get)
 	.route('/')
-	.get(serviceController.create);
+	.post(serviceController.create)
+
 
 export default router;
 

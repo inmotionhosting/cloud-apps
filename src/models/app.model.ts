@@ -9,6 +9,35 @@ const appSchema = new Schema(
 			required: true,
 			trim: true,
 		},
+		description: {
+			type: String,
+			required: false,
+			trim: true,
+			maxLength: 200,
+		},
+		chart: {
+			type: String,
+			required: true,
+			trim: true,
+			maxLength: 50,
+		},
+		replicas: {
+			type: Number,
+			min: 1,
+			max: 5,
+		},
+		appVersion: {
+			type: String,
+			required: true,
+			trim: true,
+			maxLength: 20,
+		},
+		chartVersion: {
+			type: String,
+			required: true,
+			trim: true,
+			maxLength: 20,
+		},
 	},
 	{
 		timestamps: true,

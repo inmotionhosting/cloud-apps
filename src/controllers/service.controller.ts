@@ -1,20 +1,32 @@
 import httpStatus from 'http-status';
 import { AppService } from '../services';
 
-/**
- * @class ServiceController
- * @description Service Controller
- */
 export class ServiceController {
 
-	/**
-	 * Create a new service.
-	 *
-	 * @param {any} req test
-	 * @param {any} res test
-	 */
 	public async create ( req, res ) {
-		const app = await new AppService().createApp();
-		res.status( httpStatus.CREATED ).send( app );
+		const data = req.body;
+
+		try {
+			const app = await new AppService().createApp( data );
+			res.status( httpStatus.CREATED ).send( app );
+		} catch ( err ) {
+			res.status( httpStatus.BAD_REQUEST ).send( {
+				message: "Error while creating a new service."
+			} );
+		}
+	}
+
+	// Get a service by id
+	public async get ( req, res ) {
+		const id = req.params.id;
+
+		try {
+			const app = await new AppService().getApp( id );
+			res.status( httpStatus.OK ).send( app );
+		} catch ( err ) {
+			res.status( httpStatus.NOT_FOUND ).send( {
+				message: "Service not found."
+			} );
+		}
 	}
 }
