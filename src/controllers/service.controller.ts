@@ -29,4 +29,16 @@ export class ServiceController {
 			} );
 		}
 	}
+
+	// Get all services
+	public async getAll( req, res ) {
+		try {
+			const apps = await new AppService().getApps();
+			res.status( httpStatus.OK ).send( apps );
+		} catch ( err ) {
+			res.status( httpStatus.NOT_FOUND ).send( {
+				message: "Error while getting all services."
+			} );
+		}
+	}
 }

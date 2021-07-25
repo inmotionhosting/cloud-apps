@@ -8,6 +8,7 @@ router
 	.get( '/:id', serviceController.get)
 	.route('/')
 	.post(serviceController.create)
+	.get(serviceController.getAll);
 
 
 export default router;

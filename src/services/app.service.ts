@@ -8,4 +8,8 @@ export class AppService {
 	public getApp( appId ) {
 		return AppModel.findById( appId );
 	}
+
+	public getApps() {
+		return AppModel.find();
+	}
 }
