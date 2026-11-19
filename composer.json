@@ -1,0 +1,19 @@
+{
+    "name": "inmotionhosting/cloud-apps",
+    "description": "Apps for Cloud WordPress",
+    "type": "project",
+    "license": "proprietary",
+    "authors": [
+        {
+            "name": "Rafael Ramos",
+            "email": "rramo012@gmail.com"
+        },
+        {
+            "name": "Joe Cartonia",
+            "email": "joec@boldgrid.com"
+        }
+    ],
+    "require": {
+        "delight-im/cookie": "^3.1"
+    }
+}

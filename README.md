@@ -1,8 +1,3 @@
-# Notes
+# Cloud WordPress Apps
 
-Updating the KubeApps Deployment
-```
-helm upgrade kubeapps --namespace kubeapps \
- --set frontend.service.type=NodePort \
- --set postgresql.postgresqlPassword=$POSTGRESQL_PASSWORD \
-  bitnami/kubeapps
+This repository houses application that are available on all Cloud WordPress installs.

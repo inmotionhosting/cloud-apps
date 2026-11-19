@@ -1,0 +1,80 @@
+.bg-nav {
+    padding: 15px 20px;
+    background: #121212;
+    display: flex;
+    color: white;
+    justify-content: space-between;
+    border-bottom: 3px solid #21759b;
+    margin-bottom: 10px;
+    font-family: 'Exo 2', sans-serif;
+    font-size: 14px;
+}
+
+.bg-nav__logo {
+    height: 32px;
+    vertical-align: middle;
+}
+
+.bg-nav__title {
+    position: relative;
+}
+
+.bg-nav__tagline {
+    background-color: rgb(197, 34, 40);
+    color: white;
+    border-radius: 2px !important;
+    line-height: 1.4;
+    position: absolute;
+    right: -20px;
+    transform: translateX(100%) translateY(-50%);
+    top: 50%;
+    padding: 2px 10px;
+}
+
+.bg-nav--links a {
+    padding: 10px 20px;
+    margin: 5px;
+    color: white !important;
+    vertical-align: sub;
+    vertical-align: -moz-middle-with-baseline;
+    vertical-align: -webkit-baseline-middle;
+    transition: background .5s;
+    text-decoration: none !important;
+}
+
+.bg-nav--links a .material-icons {
+    margin-right: 5px;
+    vertical-align: bottom;
+}
+
+.bg-nav--links a.selected,
+.bg-nav--links a:hover {
+    color: white;
+    background: rgba( 255, 255, 255, 0.2 );
+}
+
+/**** File App Styles ****/
+.bg-nav.app-files ~ #wrapper #editor.ace_editor {
+    top: 185px;
+}
+.bg-nav.app-files ~ #wrapper .navbar-brand {
+    display: none;
+}
+.bg-nav.app-files ~ #wrapper a[href="https://tinyfilemanager.github.io"] {
+    display: none;
+}
+
+/**** Databse App Styles ****/
+.bg-nav.app-database {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 0;
+    z-index: 1;
+}
+.bg-nav.app-database ~ #content #breadcrumb {
+    transform: translateY(-18px);
+}
+.bg-nav.app-database ~ form .logout {
+    display: none;
+}
