@@ -28,7 +28,7 @@ require dirname( dirname( __DIR__ ) ) . '/vendor/autoload.php';
 require __DIR__ . '/Api.php';
 require __DIR__ . '/Auth.php';
 require __DIR__ . '/Config.php';
-require __DIR__ . '/SignedLaunch.php';
+require_once __DIR__ . '/SignedLaunch.php';
 require __DIR__ . '/SignedDatabase.php';
 
 $config = new Config();

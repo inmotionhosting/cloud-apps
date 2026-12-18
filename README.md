@@ -99,6 +99,13 @@ grant submissions also never fall back to legacy auth. Invalid grants, missing
 or broken trust, and attempts to use a different tool return `403`. No Central
 API request or WordPress bootstrap is needed to redeem a grant.
 
+For signed Access Logs, put the live WebSocket at `/ultrastack/goaccess/ws` so
+the browser sends the Cloud Apps cookie. Have the VPS proxy authorize each
+upgrade through the internal `goaccess/socket-auth.php` endpoint. It returns
+`204` only for an existing, unexpired `goaccess` session. Bind the GoAccess
+daemon to loopback and forward the upgrade only after authorization. Neither
+the socket nor its auth check calls Central.
+
 The HTTPS-only Cloud Apps cookie is separate from legacy and WordPress cookies.
 The session is bound to the local WordPress installation, trust configuration,
 and one tool for up to 30 minutes from redemption. A new successful launch

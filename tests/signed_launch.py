@@ -329,6 +329,31 @@ class SignedLaunchTest(unittest.TestCase):
             self.assertEqual((status, headers["Location"]), (302, "https://cloudwp.dev"))
             self.assertFalse(self.wp_loaded.exists())
 
+    def test_goaccess_socket_checks_only_the_existing_signed_session(self):
+        auth = ENTRY + "goaccess/socket-auth.php"
+        with self.server() as port:
+            anonymous = self.request(port, auth)
+            self.assert_deny(anonymous)
+            self.assertIsNone(anonymous[1].get("Set-Cookie"))
+            _, headers, _ = self.launch(port, "files")
+            files_cookie, _ = self.session_cookie(headers)
+            self.assert_deny(self.request(port, auth, cookie=files_cookie))
+            _, headers, _ = self.launch(port, "goaccess", cookie=files_cookie)
+            cookie, session_file = self.session_cookie(headers)
+            status, headers, body = self.request(port, auth, cookie=cookie)
+            self.assertEqual((status, body), (204, b""))
+            self.assertIn("no-store", headers["Cache-Control"])
+            self.assert_deny(self.request(port, auth, {}, cookie))
+            self.assert_deny(self.request(port, auth + "?central_launch_grant=invalid", cookie=cookie))
+            with self.server(https=False) as http_port:
+                self.assert_deny(self.request(http_port, auth, cookie=cookie))
+            self.configure(None)
+            self.assert_deny(self.request(port, auth, cookie=cookie))
+            self.configure(self.settings)
+            session_file.write_bytes(re.sub(rb's:7:"expires";i:\d+;', b's:7:"expires";i:1;', session_file.read_bytes()))
+            self.assert_deny(self.request(port, auth, cookie=cookie))
+            self.assertFalse(self.wp_loaded.exists())
+
     def test_real_verifier_checks_site_and_expiry(self):
         if VERIFIER is None:
             self.skipTest("pass --verifier to run actual signed-grant checks")
