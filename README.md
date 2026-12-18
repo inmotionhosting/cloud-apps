@@ -26,14 +26,14 @@ MySQLi enabled. Composer installs the PHP session dependency:
 composer install --no-dev --no-interaction
 ```
 
-The [UltraStack Errata role](https://github.com/inmotionhosting/ansible-role-wp3-errata)
-deploys the checkout alongside WordPress and serves `apps/` at `/ultrastack/`.
+On UltraStack VPS, Cloud Apps runs alongside WordPress and `apps/` is served at
+`/ultrastack/`.
 Serve only `apps/`; keep the repository root, `src/`, and `vendor/` outside the
 public web path. Keep the existing flat PHP routes as well as the directory
 routes: legacy installations and UltraStack use different entry points.
 
-`src/Cloud/config/global.php` contains the shipped defaults. The role writes
-the Git-ignored `src/Cloud/config/local.php` with environment-specific overrides:
+`src/Cloud/config/global.php` contains the shipped defaults. Use the Git-ignored
+`src/Cloud/config/local.php` for environment-specific overrides:
 Central API and portal URLs, branding, navigation paths, and cookie scope.
 Overrides replace whole top-level keys, so a `brand` override must supply the
 complete `brand` array. Use the managed deployment for authenticated testing;
