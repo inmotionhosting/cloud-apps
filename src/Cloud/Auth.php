@@ -166,7 +166,6 @@ class Auth {
         curl_setopt($ch, CURLOPT_USERAGENT, Api::getAppsUrl() );
         curl_setopt($ch, CURLOPT_URL, $url);
         $response = curl_exec($ch);
-        curl_close($ch);
 
         return json_decode( $response, true );
     }
