@@ -32,6 +32,7 @@ class Api {
         $config = new Config();
         $brandConfig = $config->get('brand');
         $headerImage = $brandConfig['images']['navLogo'];
+        $signed = ( new SignedLaunch($config) )->enabled();
         $filesConfig = $config->get('tinyfilemanager');
         $databaseConfig = $config->get('adminer');
         if ($brandConfig['authPath'] === '/ultrastack') {
@@ -46,6 +47,7 @@ class Api {
             <span class="bg-nav__tagline"><?php echo $brandConfig['tagline']; ?></span>
             </span>
             <div class="bg-nav--links">
+            <?php if (!$signed) { ?>
             <a class="<?php echo 'files' === $appName ? 'selected' : '' ?>" href="<?php echo $filesConfig['path'] ?>"><i class="material-icons">folder</i> <?php echo $filesConfig['menuName'] ?></a>
                <?php if (isset($_SESSION['pwds']['server'][Session::get( 'bg_apps_db' )['DB_HOST']][Session::get( 'bg_apps_db' )['DB_USER']])) { ?>
                 <form method="get" action="<?php echo $databaseConfig['path']; ?>">
@@ -67,7 +69,8 @@ class Api {
                <?php if ($brandConfig['authPath'] === '/ultrastack') { ?>
                 <a class="<?php echo 'goaccess' === $appName ? 'selected' : '' ?>" href="<?php echo $goaccessConfig['path'] ?>"><i class="material-icons">query_stats</i> <?php echo $goaccessConfig['menuName'] ?></a>
                 <?php } ?>
-               <a href="<?php echo $brandConfig['authPath'] ?>?action=logout"><i class="material-icons">person</i> Log Out</a>
+            <?php } ?>
+               <a href="<?php echo $signed ? SignedLaunch::ENTRY_PATH : $brandConfig['authPath'] ?>?action=logout"><i class="material-icons">person</i> Log Out</a>
             </div>
         </div>
         <?php
@@ -106,6 +109,9 @@ class Api {
      */
     public static function redirectUnauthenticated() {
         $config = new Config();
+        if (( new SignedLaunch($config) )->enabled() || SignedLaunch::hasGrant()) {
+            SignedLaunch::deny();
+        }
         $brandConfig = $config->get('brand');
         self::clearSession();
         header( 'Location: ' . $brandConfig['authDeny'] );
@@ -118,10 +124,10 @@ class Api {
      * @since 1.0.0
      */
     public static function clearSession() {
-        Session::delete( 'bg_apps_login' );
-        Session::delete( 'bg_apps_db' );
-        Session::delete( 'bg_apps_origin' );
-        session_destroy();
+        $_SESSION = [];
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
     }
 
     /**
@@ -129,11 +135,18 @@ class Api {
      *
      * @since 1.0.0
      *
-     * @param  string  $licenseType [description]
+     * @param  string  $licenseType Legacy session license.
+     * @param  ?string $scope Tool required by the entry point, never from the request.
      * @return boolean              [description]
      */
-    public static function hasAccess( $licenseType = 'basic' ) {
-        $config = new Config();
+    public static function hasAccess( $licenseType = 'basic', ?string $scope = null ) {
+        $signedLaunch = new SignedLaunch(new Config());
+        if (SignedLaunch::hasGrant()) {
+            return false;
+        }
+        if ($signedLaunch->enabled()) {
+            return $scope !== null && $signedLaunch->allows($scope);
+        }
 
         $appsLogin = Session::get( 'bg_apps_login' );
         $session = ! empty( $appsLogin ) ? $appsLogin : [];
@@ -143,11 +156,8 @@ class Api {
             $valid = ! empty( $session['is_premium'] );
         }
 
-        if ( empty( $appsLogin['cloud_path'] ) || $appsLogin['cloud_path'] !== BGAPPS_WPROOT ) {
+        if ( !defined('BGAPPS_WPROOT') || ($session['cloud_path'] ?? null) !== BGAPPS_WPROOT ) {
             $valid = false;
-        }
-        if ( $config->get('env') === 'development' ) {
-            return true;
         }
 
         return $valid;

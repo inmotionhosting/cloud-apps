@@ -32,6 +32,6 @@ class Config {
     }
 
     public function get($key) {
-        return ! empty($this->configs[$key]) ? $this->configs[$key] : null;
+        return $this->configs[$key] ?? null;
     }
 }
