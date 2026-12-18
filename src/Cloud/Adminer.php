@@ -65,8 +65,11 @@ class BgAdminer extends \Adminer {
     public function name() {
         $databaseConfig = $this->config->get('adminer');
         if ($databaseConfig['showVersion']) {
-            return '<a href="' . $brandConfig['url'] . '"'
-                . target_blank() . ' id="h1">Cloud WordPress Apps | ' . $brandConfig['name'] . '</a>';
+            $brandConfig = $this->config->get( 'brand' );
+            $url = htmlspecialchars( $brandConfig['url'], ENT_QUOTES, 'UTF-8' );
+            $name = htmlspecialchars( $brandConfig['name'], ENT_QUOTES, 'UTF-8' );
+            return '<a href="' . $url . '"'
+                . target_blank() . ' id="h1">Cloud WordPress Apps | ' . $name . '</a>';
         }
     }
 

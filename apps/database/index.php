@@ -1,15 +1,13 @@
 <?php
 
-ini_set('display_errors',0);
+ini_set( 'display_errors', '0' );
 
 ob_start();
 
-require '../../src/Cloud/loader.php';
+require __DIR__ . '/../../src/Cloud/loader.php';
 
 /**
- * Override authentication methods.
- *
- * @since X.X.X
+ * Use the Cloud Apps adapter when loading the bundled Adminer.
  */
 function adminer_object() {
     require BGAPPS_ROOT . '/src/Cloud/Adminer.php';
