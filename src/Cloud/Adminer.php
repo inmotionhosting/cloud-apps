@@ -141,8 +141,7 @@ class BgAdminer extends \Adminer {
             'auth[password]' => $database['password'],
           ]));
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
-        $response = curl_exec($ch);
-        curl_close($ch);
+        curl_exec($ch);
       }
       else if ( (isset( $_REQUEST['bg_connect'] ) || isset( $_REQUEST['connect'] ) ) && ! isset( $_REQUEST['server']) ) {
             $database = self::getDBCredentials();
