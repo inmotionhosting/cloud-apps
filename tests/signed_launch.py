@@ -101,11 +101,16 @@ class SignedLaunchTest(unittest.TestCase):
             "/usr/share/nginx/html/goaccess/report.html", str(report), 1
         ))
 
-    def configure(self, settings):
+    def configure(self, settings, managed=False):
         # env=development is deliberately present and must never grant access.
         value = base64.b64encode(json.dumps(settings).encode()).decode()
+        brand = (
+            "'brand' => ['authPath' => '/ultrastack/', 'url' => 'https://portal.example.test/'], "
+            if managed else ""
+        )
         (self.app / "src/Cloud/config/local.php").write_text(
-            "<?php return ['env' => 'development', 'cookiePath' => '/ultrastack/', 'central_launch' => "
+            "<?php return ['env' => 'development', 'cookiePath' => '/ultrastack/', "
+            f"{brand}'central_launch' => "
             f"json_decode(base64_decode('{value}'), true)];\n"
         )
 
@@ -361,6 +366,22 @@ class SignedLaunchTest(unittest.TestCase):
             self.assert_deny(self.launch(port, "files", self.grant("files", environment_id="wrong-site")))
             now = int(time.time()) - 120
             self.assert_deny(self.launch(port, "files", self.grant("files", iat=now, exp=now + 60)))
+
+    def test_unenrolled_managed_vps_does_not_attempt_remote_validation(self):
+        self.configure(None, managed=True)
+        router = self.scratch / "no-relay.php"
+        router.write_text(r"""<?php
+namespace Cloud;
+function curl_init() { throw new \RuntimeException('Unexpected network request'); }
+return false;
+""")
+        with self.server(router=router) as port:
+            for path in (ENTRY, ENTRY + "auth.php"):
+                self.assert_deny(self.request(port, path, {
+                    "token": "token", "site_id": "site", "connect_key": "key",
+                }))
+            self.assert_deny(self.launch(port, "files"))
+            self.assertFalse(self.wp_loaded.exists())
 
     def test_legacy_remote_result_still_grants_premium_session(self):
         self.configure(None)

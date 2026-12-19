@@ -14,9 +14,11 @@ control panel.
   [GoAccess](https://goaccess.io/).
 
 Central opens Cloud Apps through the site’s authentication entry point. A
-configured UltraStack site redeems a signed grant locally and opens only the
-requested tool. Sites that have not opted in still validate legacy launches
-against the configured Central API. Every management page checks its own access.
+managed UltraStack site redeems a signed grant locally and opens only the
+requested tool. Without valid local trust, it denies access without contacting
+Central. Legacy Cloud WordPress installations outside the managed UltraStack
+configuration retain their existing auth flow. Every management page checks
+its own access.
 
 ## Installation and deployment
 
@@ -45,7 +47,7 @@ as an unprotected static file.
 
 ## Offline signed launches
 
-On an opted-in site, Central submits an HTTPS browser form `POST /ultrastack/`
+On a managed site, Central submits an HTTPS browser form `POST /ultrastack/`
 with `central_launch_grant` (a compact signed JWS) and `scope` (`files`,
 `database`, or `goaccess`). The selector must match the signed claim exactly.
 Grants in query strings are rejected. The response is a `303` to the

@@ -19,14 +19,19 @@ final class SignedLaunch {
     ];
 
     private $settings;
+    private $managedVps;
 
     public function __construct(Config $config) {
         $this->settings = $config->get('central_launch');
+        // Existing managed VPS deployments use this auth path, even before
+        // their local trust file is enrolled. Never relay their credentials.
+        $authPath = $config->get('brand')['authPath'] ?? '';
+        $this->managedVps = is_string($authPath) && rtrim($authPath, '/') === '/ultrastack';
     }
 
     public function enabled(): bool {
         // Even a malformed (non-null) setting opts out of remote authentication.
-        return $this->settings !== null;
+        return $this->managedVps || $this->settings !== null;
     }
 
     public static function hasGrant(): bool {
