@@ -4,7 +4,7 @@ ini_set( 'display_errors', '0' );
 
 require __DIR__ . '/loader.php';
 
-if ( ! \Cloud\Api::hasAccess( 'premium' ) ) {
+if ( ! \Cloud\Api::hasAccess( 'premium', 'files' ) ) {
     \Cloud\Api::redirectUnauthenticated();
 }
 
@@ -18,7 +18,11 @@ define( 'FM_DATETIME_FORMAT', 'Y-m-d H:i:s' );
 // The flat route sets DOCUMENT_ROOT to the WordPress root and lets Tiny File
 // Manager derive its URL. The directory routes use the configured path.
 $documentRoot = $_SERVER['DOCUMENT_ROOT'] ?? '';
-if ( $legacyFileManagerRoute ) {
+if ( $signedLaunch->enabled() ) {
+    $_SERVER['DOCUMENT_ROOT'] = realpath(BGAPPS_WPROOT);
+    define( 'FM_ROOT_PATH', $_SERVER['DOCUMENT_ROOT'] );
+    define( 'FM_SELF_URL', \Cloud\SignedLaunch::destination('files') );
+} elseif ( $legacyFileManagerRoute ) {
     $_SERVER['DOCUMENT_ROOT'] = BGAPPS_WPROOT;
 } else {
     define( 'FM_SELF_URL', $config->get( 'tinyfilemanager' )['path'] );

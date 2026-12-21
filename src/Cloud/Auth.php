@@ -37,11 +37,14 @@ class Auth {
      *
      * @since 1.0.0
      */
-    public function authenticate() {
-        $response = $this->authenticateRemotely();
-        if ( $this->config->get('env') === 'development' ){
-            $response = ['validated'=> true];
+    public function authenticate(bool $launchEntryPoint = false) {
+        $signedLaunch = new SignedLaunch($this->config);
+        if ($signedLaunch->enabled() || SignedLaunch::hasGrant()) {
+            $signedLaunch->redeem($launchEntryPoint);
+            return;
         }
+
+        $response = $this->authenticateRemotely();
 
         if ( ! empty( $response['is_valid'] ) && $response['is_valid']  ){
             $response = ['validated'=> true, 'is_premium' => true];
@@ -50,7 +53,7 @@ class Auth {
         if ( ! empty( $response['validated'] ) ) {
             $response['cloud_path'] = BGAPPS_WPROOT;
             \Delight\Cookie\Session::set( 'bg_apps_login', $response );
-            \Delight\Cookie\Session::set( 'bg_apps_db', $this->getDBCredentials() );
+            \Delight\Cookie\Session::set( 'bg_apps_db', self::getDBCredentials() );
 
             $origin = ! empty( $_REQUEST['origin'] ) ? $_REQUEST['origin'] : '';
             \Delight\Cookie\Session::set( 'bg_apps_origin', $origin );
@@ -71,6 +74,21 @@ class Auth {
      * @since 1.0.0
      */
     public function logout() {
+        $signedLaunch = new SignedLaunch($this->config);
+        if ($signedLaunch->enabled()) {
+            Api::clearSession();
+            setcookie(SignedLaunch::SESSION_NAME, '', [
+                'expires' => time() - 3600,
+                'path' => SignedLaunch::ENTRY_PATH,
+                'secure' => true,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+            header('Cache-Control: no-store');
+            header('Location: ' . $this->config->get('brand')['url']);
+            exit;
+        }
+
         // Get passed in redirect.
         $origin = \Delight\Cookie\Session::get( 'bg_apps_origin' );
 
@@ -81,11 +99,6 @@ class Auth {
         }
 
         Api::clearSession();
-
-        // Clear out adminer session variables.
-        foreach ( [ 'pwds', 'db', 'dbs', 'queries' ] as $key ) {
-            $_SESSION[ $key ] = null;
-        }
 
         header( 'Location: ' . $origin );
         exit;
@@ -100,7 +113,7 @@ class Auth {
      *
      * @return array Credentials.
      */
-    protected function getDBCredentials() {
+    public static function getDBCredentials() {
         require ( BGAPPS_WPROOT . '/wp-config.php' );
         return [
             'DB_HOST' => DB_HOST,
@@ -166,7 +179,6 @@ class Auth {
         curl_setopt($ch, CURLOPT_USERAGENT, Api::getAppsUrl() );
         curl_setopt($ch, CURLOPT_URL, $url);
         $response = curl_exec($ch);
-        curl_close($ch);
 
         return json_decode( $response, true );
     }

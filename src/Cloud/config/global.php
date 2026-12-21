@@ -1,5 +1,5 @@
 <?php return [
-    'env' => 'production',
+    'central_launch' => null,
     'brand' => [
         'code' => 'imh',
         'name' => 'BoldGrid',

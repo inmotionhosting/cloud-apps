@@ -18,7 +18,7 @@ if ( ! empty( $_SERVER['CONTEXT_DOCUMENT_ROOT'] ) ) {
 }
 
 foreach( $paths as $path ) {
-	if ( file_exists( $path . '/wp-config.php') ) {
+	if ( is_string($path) && $path !== '' && file_exists( $path . '/wp-config.php') ) {
 		define ( 'BGAPPS_WPROOT', $path );
 		break;
 	}
@@ -28,8 +28,35 @@ require dirname( dirname( __DIR__ ) ) . '/vendor/autoload.php';
 require __DIR__ . '/Api.php';
 require __DIR__ . '/Auth.php';
 require __DIR__ . '/Config.php';
+require_once __DIR__ . '/SignedLaunch.php';
+require __DIR__ . '/SignedDatabase.php';
 
 $config = new Config();
+$signedLaunch = new SignedLaunch($config);
 
-session_set_cookie_params( 0, $config->get('cookiePath') );
-\Delight\Cookie\Session::start();
+if ($signedLaunch->enabled()) {
+    if (!SignedLaunch::isHttps()) {
+        SignedLaunch::deny();
+    }
+
+    // Keep signed and legacy state (and WordPress authentication) separate.
+    header('Cache-Control: no-store');
+    session_name(SignedLaunch::SESSION_NAME);
+    if (!session_start([
+        'cookie_lifetime' => 0,
+        'cookie_path' => SignedLaunch::ENTRY_PATH,
+        'cookie_domain' => '',
+        'cookie_secure' => true,
+        'cookie_httponly' => true,
+        'cookie_samesite' => 'Lax',
+        'use_cookies' => true,
+        'use_only_cookies' => true,
+        'use_strict_mode' => true,
+        'use_trans_sid' => false,
+    ])) {
+        SignedLaunch::deny();
+    }
+} else {
+    session_set_cookie_params( 0, $config->get('cookiePath') );
+    \Delight\Cookie\Session::start();
+}

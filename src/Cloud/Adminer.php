@@ -28,6 +28,10 @@ class BgAdminer extends \Adminer {
     public function __construct() {
         $this->config = new \Cloud\Config();
 
+        if (( new \Cloud\SignedLaunch($this->config) )->enabled()) {
+            return;
+        }
+
         // Temporary fix for GET authentication failure
         // Force POST
         if (isset( $_REQUEST['server']) && isset( $_REQUEST['bg_connect']) && $_REQUEST['bg_connect'] == "1") {
@@ -137,8 +141,7 @@ class BgAdminer extends \Adminer {
             'auth[password]' => $database['password'],
           ]));
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
-        $response = curl_exec($ch);
-        curl_close($ch);
+        curl_exec($ch);
       }
       else if ( (isset( $_REQUEST['bg_connect'] ) || isset( $_REQUEST['connect'] ) ) && ! isset( $_REQUEST['server']) ) {
             $database = self::getDBCredentials();
@@ -158,6 +161,10 @@ class BgAdminer extends \Adminer {
      * @since 1.0.0
      */
     public function loginForm() {
+        if (( new \Cloud\SignedLaunch($this->config) )->enabled()) {
+            echo '<p>Could not connect to the WordPress database. Check the site database configuration.</p>';
+            return;
+        }
         $database = self::getDBCredentials();
         $databaseConfig = $this->config->get('adminer');
         if ( ! empty( $database['server'] ) && ! empty( $database['username'] ) || isset( $_REQUEST['server']) ) {
