@@ -41,7 +41,7 @@ Central API and portal URLs, branding, navigation paths, and cookie scope.
 Overrides replace whole top-level keys, so a `brand` override must supply the
 complete `brand` array. An `env = development` override does not bypass login.
 
-GoAccess must generate `/usr/share/nginx/html/goaccess/report.html` for the
+GoAccess must generate `/var/lib/cloud-apps/goaccess/report.html` for the
 Access Logs page. Serve the report through Cloud Apps rather than publishing it
 as an unprotected static file.
 

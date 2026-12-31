@@ -20,7 +20,13 @@ if ( $renderHeader ) {
     \Cloud\Api::printHeader( 'goaccess' );
 }
 
-require_once '/usr/share/nginx/html/goaccess/report.html';
+$report = '/var/lib/cloud-apps/goaccess/report.html';
+header('Content-Type: text/html; charset=UTF-8');
+header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'");
+header('X-Content-Type-Options: nosniff');
+if (is_readable($report)) {
+    readfile($report);
+}
 
 if ( $renderHeader ) {
     ob_end_flush();

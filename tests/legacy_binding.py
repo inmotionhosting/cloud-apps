@@ -21,6 +21,22 @@ ENTRY = "/ultrastack/"
 LOCAL_SITE_ID = "local-site"
 LOCAL_CONNECT_KEY = "local-connect-key"
 DB_PASSWORD = "fixture-db-password-not-for-html"
+# Current Adminer as of 2026-12-31 is 6.3.4; 4.8.1 is the vendored leftover.
+MIN_ADMINER_VERSION = (6, 3, 4)
+ADMINER_VERSION_RE = re.compile(r"@version\s+(\d+\.\d+\.\d+)")
+GOACCESS_REPORT_PATH_RE = re.compile(
+    r"""(?:\$report\s*=\s*|readfile\s*\(\s*)(['"])([^'"]+)\1"""
+)
+PUBLIC_WEB_ROOTS = (
+    "/usr/share/nginx/html",
+    "/usr/share/nginx",
+    "/var/www/html",
+    "/var/www",
+    "/usr/local/nginx/html",
+    "/usr/local/apache2/htdocs",
+    "/usr/share/apache2/default-site",
+    str(ROOT / "apps"),
+)
 API_SERVER = "https://api-wpc.example.test/"
 BRAND = {
     "code": "imh",
@@ -54,6 +70,62 @@ def php_export(value):
     return f"'{escaped}'"
 
 
+def parse_version(value):
+    parts = value.split(".")
+    if len(parts) != 3 or not all(part.isdigit() for part in parts):
+        raise ValueError(f"expected a dotted Adminer version, got {value!r}")
+    return tuple(int(part) for part in parts)
+
+
+def vendored_adminer_source():
+    return (ROOT / "src/database/adminer.php").read_text(errors="replace")
+
+
+def vendored_adminer_version():
+    match = ADMINER_VERSION_RE.search(vendored_adminer_source())
+    if not match:
+        raise AssertionError("vendored Adminer must report an @version")
+    return match.group(1)
+
+
+def goaccess_handler_source():
+    return (ROOT / "apps/goaccess/index.php").read_text()
+
+
+def goaccess_report_paths(source=None):
+    source = goaccess_handler_source() if source is None else source
+    return [match.group(2) for match in GOACCESS_REPORT_PATH_RE.finditer(source)]
+
+
+def configured_goaccess_report_path(source=None):
+    paths = goaccess_report_paths(source)
+    if not paths:
+        raise AssertionError("GoAccess handler must name the report file path")
+    return paths[0]
+
+
+def path_is_under_public_web_root(path):
+    if not path or not os.path.isabs(path):
+        return True
+    resolved = os.path.normpath(path)
+    public_roots = [os.path.normpath(root) for root in PUBLIC_WEB_ROOTS]
+    public_roots.append(os.path.normpath(str((ROOT / "apps").resolve())))
+    for root in public_roots:
+        if resolved == root or resolved.startswith(root + os.sep):
+            return True
+    lowered = resolved.replace("\\", "/").lower()
+    return any(
+        marker in lowered
+        for marker in ("/nginx/html/", "/www/html/", "/htdocs/", "/public_html/")
+    ) or lowered.endswith(("/nginx/html", "/www/html", "/htdocs", "/public_html"))
+
+
+def substitute_goaccess_report_path(handler, fixture_report):
+    source = handler.read_text()
+    report_path = configured_goaccess_report_path(source)
+    handler.write_text(source.replace(report_path, str(fixture_report), 1))
+
+
 class LegacyBindingTest(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -72,10 +144,7 @@ class LegacyBindingTest(unittest.TestCase):
             "<p>plain-goaccess-report</p>\n"
             "<?php echo 'GOACCESS_PHP_EXECUTED'; ?>\n"
         )
-        goaccess = self.app / "apps/goaccess/index.php"
-        goaccess.write_text(goaccess.read_text().replace(
-            "/usr/share/nginx/html/goaccess/report.html", str(self.report), 1
-        ))
+        substitute_goaccess_report_path(self.app / "apps/goaccess/index.php", self.report)
         self.sqlite_db = self.scratch / "probe.sqlite"
         with sqlite3.connect(self.sqlite_db) as db:
             db.execute("CREATE TABLE cloud_apps_sqlite_probe (id INTEGER)")
@@ -295,16 +364,176 @@ return false;
             self.assertNotEqual(location, evil)
             self.assertNotIn("evil.example.test", location)
 
+    def test_query_string_tokens_do_not_authenticate(self):
+        query = urlencode({
+            "token": "token",
+            "path": "files.php",
+            "origin": "https://portal.example.test/",
+            "site_id": LOCAL_SITE_ID,
+            "connect_key": LOCAL_CONNECT_KEY,
+        })
+        with self.server() as port:
+            status, headers, _ = self.request(
+                port, ENTRY + "auth.php?" + query, body={}
+            )
+            location = headers.get("Location") or ""
+            self.assertFalse(
+                status == 302 and location.endswith(ENTRY + "files.php"),
+                "query-string tokens must not authenticate",
+            )
+            cookie = None
+            if headers.get("Set-Cookie"):
+                cookie = headers.get("Set-Cookie").split(";", 1)[0]
+            files = self.request(port, ENTRY + "files.php", cookie=cookie)
+            self.assertNotEqual(files[0], 200)
+
+    def test_post_login_does_not_require_tokens_on_the_query_string(self):
+        with self.server() as port:
+            status, headers, _ = self.login(port)
+            self.assertEqual(status, 302)
+            self.assertTrue(headers["Location"].endswith(ENTRY + "files.php"))
+
+    def test_central_auth_request_does_not_put_tokens_on_the_query_string(self):
+        with self.server() as port:
+            status, _, _ = self.login(port)
+            self.assertEqual(status, 302)
+            urls = self.recorded_urls()
+            self.assertTrue(urls, "expected a Central auth request")
+            for url in urls:
+                parsed = urlparse(url)
+                self.assertNotIn("token=", parsed.query)
+                self.assertNotIn("key=", parsed.query)
+                self.assertNotIn("token", parsed.query)
+                self.assertNotIn(LOCAL_CONNECT_KEY, url)
+
+    def test_login_session_cookie_is_httponly_secure_samesite(self):
+        with self.server() as port:
+            status, headers, _ = self.login(port)
+            self.assertEqual(status, 302)
+            cookies = SimpleCookie()
+            raw_values = headers.get_all("Set-Cookie") or []
+            self.assertTrue(raw_values, "expected a session cookie")
+            for raw in raw_values:
+                cookies.load(raw)
+            morsel = next(iter(cookies.values()))
+            self.assertTrue(morsel["httponly"], "session cookie must be HttpOnly")
+            self.assertTrue(morsel["secure"], "session cookie must be Secure")
+            self.assertTrue(morsel["samesite"], "session cookie must set SameSite")
+            self.assertIn(morsel["samesite"].lower(), ("lax", "strict", "none"))
+
+    def test_session_id_is_regenerated_on_login(self):
+        with self.server() as port:
+            status, headers, _ = self.request(port, ENTRY + "files.php")
+            self.assertIn(status, (302, 401, 403))
+            self.assertTrue(headers.get("Set-Cookie"), "expected a pre-login session cookie")
+            before = self.session_cookie(headers)
+            status, headers, _ = self.request(
+                port,
+                ENTRY + "auth.php",
+                {
+                    "token": "token",
+                    "path": "files.php",
+                    "origin": "https://portal.example.test/",
+                    "site_id": LOCAL_SITE_ID,
+                    "connect_key": LOCAL_CONNECT_KEY,
+                },
+                cookie=before,
+            )
+            self.assertEqual(status, 302)
+            after = None
+            if headers.get("Set-Cookie"):
+                after = self.session_cookie(headers)
+                self.assertNotEqual(before, after)
+            stale = self.request(port, ENTRY + "files.php", cookie=before)
+            self.assertNotEqual(
+                stale[0],
+                200,
+                "pre-login session id must not remain valid after login",
+            )
+            if after:
+                fresh = self.request(port, ENTRY + "files.php", cookie=after)
+                self.assertEqual(fresh[0], 200)
+
+    def test_direct_access_to_adminer_php_is_blocked(self):
+        with socket.socket() as sock:
+            sock.bind((HOST, 0))
+            port = sock.getsockname()[1]
+        env = {
+            **os.environ,
+            "HOME": str(self.scratch),
+            "CONTEXT_DOCUMENT_ROOT": str(self.site),
+            "CLOUD_APPS_CURL_LOG": str(self.curl_log),
+        }
+        with subprocess.Popen(
+            ["php", "-d", f"session.save_path={self.sessions}",
+             "-S", f"{HOST}:{port}", "-t", str(self.app)],
+            cwd=self.scratch,
+            env=env,
+            stderr=subprocess.DEVNULL,
+        ) as process:
+            try:
+                deadline = time.monotonic() + 5
+                while process.poll() is None and time.monotonic() < deadline:
+                    try:
+                        with socket.create_connection((HOST, port), timeout=0.1):
+                            break
+                    except OSError:
+                        time.sleep(0.05)
+                else:
+                    self.fail("PHP test server didn't start")
+                status, _, body = self.request(port, "/src/database/adminer.php")
+                self.assertIn(status, (401, 403, 404))
+                self.assertFalse(b"Adminer" in body)
+                self.assertFalse(DB_PASSWORD.encode() in body)
+            finally:
+                process.terminate()
+
+    def test_vendored_adminer_is_a_current_release(self):
+        source = vendored_adminer_source()
+        version = vendored_adminer_version()
+        self.assertNotEqual(
+            version,
+            "4.8.1",
+            "vendored Adminer still reports version 4.8.1",
+        )
+        self.assertNotIn(
+            "version=4.8.1",
+            source,
+            "vendored Adminer still serves 4.8.1 asset versions",
+        )
+        self.assertGreaterEqual(
+            parse_version(version),
+            MIN_ADMINER_VERSION,
+            f"vendored Adminer {version} is older than current release "
+            f"{'.'.join(str(part) for part in MIN_ADMINER_VERSION)}",
+        )
+
     def test_goaccess_source_reads_report_without_including_it(self):
-        source = (ROOT / "apps/goaccess/index.php").read_text()
+        source = goaccess_handler_source()
         self.assertNotRegex(
             source,
             r"(?:require|include)(?:_once)?\s*\(?\s*['\"].*report\.html",
         )
         self.assertRegex(
             source,
-            r"\b(?:readfile|file_get_contents|fpassthru)\s*\(",
+            r"\breadfile\s*\(",
+            "GoAccess must serve the report with readfile()",
         )
+
+    def test_goaccess_report_path_is_outside_public_web_root(self):
+        source = goaccess_handler_source()
+        paths = goaccess_report_paths(source)
+        self.assertTrue(paths, "GoAccess handler must name the report file path")
+        self.assertNotIn(
+            "/usr/share/nginx/html/goaccess/report.html",
+            source,
+            "GoAccess still reads the report from the nginx html web root",
+        )
+        for path in paths:
+            self.assertFalse(
+                path_is_under_public_web_root(path),
+                f"GoAccess report path {path!r} is under a publicly served web root",
+            )
 
     def test_goaccess_does_not_execute_php_in_the_report(self):
         with self.server() as port:
@@ -315,6 +544,22 @@ return false;
             self.assertEqual(status, 200)
             self.assertIn(b"plain-goaccess-report", output)
             self.assertIn(b"<?php echo 'GOACCESS_PHP_EXECUTED'; ?>", output)
+
+    def test_goaccess_serves_report_with_csp_through_cloud_apps(self):
+        with self.server() as port:
+            status, headers, _ = self.login(port)
+            self.assertEqual(status, 302)
+            cookie = self.session_cookie(headers)
+            status, headers, output = self.request(
+                port, ENTRY + "goaccess/", cookie=cookie
+            )
+            self.assertEqual(status, 200)
+            self.assertIn(b"plain-goaccess-report", output)
+            self.assertIn(b"bg-nav app-goaccess", output)
+            csp = headers.get("Content-Security-Policy") or ""
+            self.assertTrue(csp, "GoAccess must send a Content-Security-Policy")
+            self.assertIn("default-src", csp)
+            self.assertEqual(headers.get("X-Content-Type-Options"), "nosniff")
 
     def test_adminer_html_does_not_echo_the_database_password(self):
         with self.server() as port:
@@ -342,8 +587,16 @@ return false;
 
     def test_adminer_bundle_does_not_register_sqlite(self):
         source = (ROOT / "src/database/adminer.php").read_bytes()
+        sqlite_markers = (
+            b'$kc["sqlite"]',
+            b'$kc["sqlite2"]',
+            b'add_driver("sqlite"',
+            b"add_driver('sqlite'",
+            b'$drivers["sqlite"]',
+            b"$drivers['sqlite']",
+        )
         self.assertFalse(
-            b'$kc["sqlite"]' in source or b'$kc["sqlite2"]' in source,
+            any(marker in source for marker in sqlite_markers),
             "vendored Adminer still registers a SQLite driver",
         )
 
