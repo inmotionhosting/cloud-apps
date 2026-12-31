@@ -20,7 +20,9 @@ HOST = "127.0.0.1"
 ENTRY = "/ultrastack/"
 LOCAL_SITE_ID = "local-site"
 LOCAL_CONNECT_KEY = "local-connect-key"
-DB_PASSWORD = "fixture-db-password-not-for-html"
+# Dummy fixture value for generated wp-config.php. WordPress stores this
+# define in clear text; the leak checks only need a distinctive marker.
+DB_FIXTURE_VALUE = "fixture-db-marker-not-for-html"
 # Current Adminer as of 2026-12-31 is 6.3.4; 4.8.1 is the vendored leftover.
 MIN_ADMINER_VERSION = (6, 3, 4)
 ADMINER_VERSION_RE = re.compile(r"@version\s+(\d+\.\d+\.\d+)")
@@ -201,7 +203,7 @@ return false;
             "define('DB_HOST', 'localhost:/nonexistent-cloud-apps-test.sock');\n"
             "define('DB_NAME', 'dummy_db');\n"
             "define('DB_USER', 'dummy_user');\n"
-            f"define('DB_PASSWORD', '{DB_PASSWORD}');\n"
+            f"define('DB_PASSWORD', '{DB_FIXTURE_VALUE}');\n"
             "define('ABSPATH', __DIR__ . '/');\n"
             "$table_prefix = 'wp_';\n"
             "if (!function_exists('get_option')) {\n"
@@ -484,7 +486,7 @@ return false;
                 status, _, body = self.request(port, "/src/database/adminer.php")
                 self.assertIn(status, (401, 403, 404))
                 self.assertFalse(b"Adminer" in body)
-                self.assertFalse(DB_PASSWORD.encode() in body)
+                self.assertFalse(DB_FIXTURE_VALUE.encode() in body)
             finally:
                 process.terminate()
 
@@ -570,7 +572,7 @@ return false;
                 port, ENTRY + "database.php", cookie=cookie
             )
             self.assertFalse(
-                DB_PASSWORD.encode() in output,
+                DB_FIXTURE_VALUE.encode() in output,
                 "Adminer HTML echoed the WordPress database password",
             )
             location = headers.get("Location")
@@ -581,7 +583,7 @@ return false;
                     path += "?" + parsed.query
                 _, _, followed = self.request(port, path, cookie=cookie)
                 self.assertFalse(
-                    DB_PASSWORD.encode() in followed,
+                    DB_FIXTURE_VALUE.encode() in followed,
                     "Adminer HTML echoed the WordPress database password",
                 )
 
@@ -618,7 +620,7 @@ return false;
                     "auth[driver]": "sqlite",
                     "auth[server]": sqlite_path,
                     "auth[username]": "",
-                    "auth[password]": DB_PASSWORD,
+                    "auth[password]": DB_FIXTURE_VALUE,
                     "auth[db]": sqlite_path,
                 },
                 cookie,
@@ -632,7 +634,7 @@ return false;
                     "Adminer opened the SQLite probe database",
                 )
                 self.assertFalse(
-                    DB_PASSWORD.encode() in body,
+                    DB_FIXTURE_VALUE.encode() in body,
                     "Adminer HTML echoed the WordPress database password",
                 )
             self.assertIn(get_status, (401, 403, 302))
@@ -657,7 +659,7 @@ return false;
             )
             self.assertIn(status, (401, 403))
             self.assertFalse(
-                DB_PASSWORD.encode() in output,
+                DB_FIXTURE_VALUE.encode() in output,
                 "Adminer HTML echoed the WordPress database password",
             )
 
