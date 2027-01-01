@@ -9,6 +9,10 @@
  */
 
 use \Delight\Cookie\Session;
+use function Adminer\auth_url;
+use function Adminer\redirect;
+use function Adminer\set_password;
+use function Adminer\target_blank;
 
 /**
  * Class: AdminerSoftware
@@ -17,7 +21,7 @@ use \Delight\Cookie\Session;
  *
  * @since      1.0.0
  */
-class BgAdminer extends \Adminer {
+class BgAdminer extends \Adminer\Adminer {
 
     /**
      * Config object.
@@ -82,8 +86,8 @@ class BgAdminer extends \Adminer {
      *
      * @since 1.0.0
      */
-    public function head() {
-        parent::head();
+    public function head($dark = null) {
+        parent::head($dark);
         ?>
         <style>
         body {
@@ -92,6 +96,7 @@ class BgAdminer extends \Adminer {
         }
         </style>
         <?php
+        return true;
     }
 
     /**
@@ -114,6 +119,20 @@ class BgAdminer extends \Adminer {
      * @return Is Logged in
      */
     public function login( $arg1, $arg2 ) {
+        if (isset($_GET['sqlite']) || isset($_GET['sqlite2']) || isset($_POST['auth']['driver']) && $_POST['auth']['driver'] !== 'server') {
+            http_response_code(403);
+            return false;
+        }
+        $database = self::getDBCredentials();
+        $password = is_string($arg2) ? $arg2 : '';
+        if (
+            !is_string($database['password'] ?? null)
+            || $database['password'] === ''
+            || !hash_equals($database['password'], $password)
+        ) {
+            http_response_code(403);
+            return false;
+        }
         return true;
     }
 
@@ -125,23 +144,7 @@ class BgAdminer extends \Adminer {
     public function try_login() {
       $database = self::getDBCredentials();
       if ( ! empty( $database['server'] ) && ! empty( $database['username'] ) && ! empty( $database['password'] ) ) {
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-        curl_setopt($ch, CURLOPT_USERAGENT, \Cloud\Api::getAppsUrl() );
-        curl_setopt($ch, CURLOPT_POST, 1);
-        curl_setopt($ch, CURLOPT_URL,
-          $_SERVER['REQUEST_SCHEME'] . '://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI']);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ["Cookie: PHPSESSID=" . session_id()]);
-        curl_setopt($ch, CURLOPT_POSTFIELDS,
-          http_build_query([
-            'auth[driver]' => $database['vendor'],
-            'auth[server]' => $database['server'],
-            'auth[username]' => $database['username'],
-            'auth[password]' => $database['password'],
-          ]));
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
-        curl_exec($ch);
+        $_SESSION['pwds'][$database['vendor']][$database['server']][$database['username']] = $database['password'];
       }
       else if ( (isset( $_REQUEST['bg_connect'] ) || isset( $_REQUEST['connect'] ) ) && ! isset( $_REQUEST['server']) ) {
             $database = self::getDBCredentials();
@@ -174,7 +177,6 @@ class BgAdminer extends \Adminer {
               <input type="hidden" name="auth[driver]" value="<?php echo $database['vendor']; ?>">
               <input type="hidden" name="auth[server]" value="<?php echo $database['server']; ?>">
               <input type="hidden" name="auth[username]" value="<?php echo $database['username']; ?>">
-              <input type="hidden" name="auth[password]" value="<?php echo $database['password']; ?>">
               <input type="hidden" name="auth[db]" value="<?php echo $database['database']; ?>">
               <p>We could not automatically connect you. Please click below to try again.</p>
               <br>

@@ -57,6 +57,14 @@ if ($signedLaunch->enabled()) {
         SignedLaunch::deny();
     }
 } else {
-    session_set_cookie_params( 0, $config->get('cookiePath') );
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => $config->get('cookiePath'),
+        'secure' => true,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
     \Delight\Cookie\Session::start();
 }

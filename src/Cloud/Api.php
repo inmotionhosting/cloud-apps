@@ -59,7 +59,6 @@ class Api {
                    <input type="hidden" name="auth[driver]" value="server">
                    <input type="hidden" name="auth[server]" value="<?php echo Session::get( 'bg_apps_db' )['DB_HOST']; ?>">
                    <input type="hidden" name="auth[username]" value="<?php echo Session::get( 'bg_apps_db' )['DB_USER']; ?>">
-                   <input type="hidden" name="auth[password]" value="<?php echo Session::get( 'bg_apps_db' )['DB_PASSWORD']; ?>">
                    <input type="hidden" name="auth[db]" value="<?php echo Session::get( 'bg_apps_db' )['DB_NAME']; ?>">
                 <?php } ?>
                    <button type="submit" class="<?php echo 'database' === $appName ? 'selected' : '' ?>">

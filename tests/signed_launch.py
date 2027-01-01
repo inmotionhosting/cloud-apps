@@ -20,6 +20,9 @@ from urllib.parse import urlencode
 ROOT = Path(__file__).resolve().parents[1]
 HOST = "127.0.0.1"
 ENTRY = "/ultrastack/"
+GOACCESS_REPORT_PATH_RE = re.compile(
+    r"""(?:\$report\s*=\s*|readfile\s*\(\s*)(['"])([^'"]+)\1"""
+)
 SCOPES = {
     "files": ["files.php", "files/", "files/index.php", "files/files.php"],
     "database": ["database.php", "database/", "database/index.php"],
@@ -97,9 +100,10 @@ class SignedLaunchTest(unittest.TestCase):
         report = self.scratch / "report.html"
         report.write_text("<p>Test GoAccess report</p>")
         goaccess = self.app / "apps/goaccess/index.php"
-        goaccess.write_text(goaccess.read_text().replace(
-            "/usr/share/nginx/html/goaccess/report.html", str(report), 1
-        ))
+        source = goaccess.read_text()
+        match = GOACCESS_REPORT_PATH_RE.search(source)
+        self.assertIsNotNone(match, "GoAccess handler must name the report file path")
+        goaccess.write_text(source.replace(match.group(2), str(report), 1))
 
     def configure(self, settings, managed=False):
         # env=development is deliberately present and must never grant access.
@@ -125,6 +129,18 @@ class SignedLaunchTest(unittest.TestCase):
             "define('DB_NAME', 'dummy_db');\n"
             "define('DB_USER', 'dummy_user');\n"
             "define('DB_PASSWORD', 'dummy_password');\n"
+            "if (!function_exists('get_option')) {\n"
+            "    function get_option($name, $default = false) {\n"
+            "        $options = [\n"
+            "            'boldgrid_api_key' => 'key',\n"
+            "            'central_connect' => ['environment_id' => 'site'],\n"
+            "        ];\n"
+            "        return array_key_exists($name, $options) ? $options[$name] : $default;\n"
+            "    }\n"
+            "}\n"
+        )
+        (site / "wp-load.php").write_text(
+            "<?php\nrequire_once __DIR__ . '/wp-config.php';\n"
         )
         return site
 
@@ -291,11 +307,14 @@ class SignedLaunchTest(unittest.TestCase):
             self.assertEqual((status, headers["Location"]), (303, ENTRY + "goaccess/"))
             cookie, session_file = self.session_cookie(headers)
             for path in SCOPES["goaccess"]:
-                status, _, output = self.request(port, ENTRY + path, cookie=cookie)
+                status, headers, output = self.request(port, ENTRY + path, cookie=cookie)
                 self.assertEqual(status, 200)
                 self.assertIn(b"Test GoAccess report", output)
                 self.assertIn(b"bg-nav app-goaccess", output)
                 self.assertNotIn(b"auth[password]", output)
+                csp = headers.get("Content-Security-Policy") or ""
+                self.assertTrue(csp, "GoAccess must send a Content-Security-Policy")
+                self.assertIn("default-src", csp)
             self.assertNotIn(b"bg_apps_db", session_file.read_bytes())
             self.assertNotIn(b"dummy_password", session_file.read_bytes())
             self.assert_deny(self.request(port, ENTRY + "database.php", cookie=cookie))
@@ -395,13 +414,21 @@ function curl_setopt($ch, $option, $value) {
     if ($option === CURLOPT_URL) {
         $ch->url = $value;
     }
+    if ($option === CURLOPT_HTTPHEADER) {
+        $ch->headers = $value;
+    }
 }
 function curl_exec($ch) {
+    $headers = isset($ch->headers) && is_array($ch->headers) ? $ch->headers : [];
+    $token = '';
+    foreach ($headers as $header) {
+        if (stripos($header, 'X-Central-Environment-Token:') === 0) {
+            $token = trim(substr($header, strlen('X-Central-Environment-Token:')));
+        }
+    }
     switch ($ch->url) {
-        case 'https://api.boldgrid.com/v1/environments/auth?environment_id=site&token=token&key=key':
-            return '{"is_valid":true}';
-        case 'https://api.boldgrid.com/v1/cloud-wordpress/access?account_id=account&token=token':
-            return '{"validated":true,"is_premium":true}';
+        case 'https://api.boldgrid.com/v1/environments/auth':
+            return $token === 'token' ? '{"is_valid":true}' : '{"is_valid":false}';
         default:
             return '{"validated":false}';
     }
@@ -410,23 +437,26 @@ function curl_close($ch) {}
 return false;
 """)
         with self.server(router=router, https=False) as port:
-            for credentials in ({"site_id": "site", "connect_key": "key"}, {"account_id": "account"}):
-                status, headers, _ = self.request(port, ENTRY + "auth.php", {
-                    "token": "token", "path": "files.php", "origin": "https://portal.example.test/",
-                    **credentials,
-                })
-                self.assertEqual((status, headers["Location"]),
-                                 (302, f"http://{HOST}:{port}{ENTRY}files.php"))
-                cookie = headers["Set-Cookie"].split(";", 1)[0]
-                status, _, page = self.request(port, ENTRY + "files.php", cookie=cookie)
-                self.assertEqual(status, 200)
-                self.assertIn(b"bg-nav app-files", page)
-                self.assertIn(b"dummy_password", page)  # Legacy navigation is unchanged.
-                status, headers, _ = self.request(port, ENTRY + "auth.php?action=logout", cookie=cookie)
-                self.assertEqual((status, headers["Location"]), (302, "https://portal.example.test/"))
+            status, headers, _ = self.request(port, ENTRY + "auth.php", {
+                "token": "token", "path": "files.php", "origin": "https://portal.example.test/",
+                "site_id": "site", "connect_key": "key",
+            })
+            self.assertEqual((status, headers["Location"]),
+                             (302, f"http://{HOST}:{port}{ENTRY}files.php"))
+            cookie = headers["Set-Cookie"].split(";", 1)[0]
+            status, _, page = self.request(port, ENTRY + "files.php", cookie=cookie)
+            self.assertEqual(status, 200)
+            self.assertIn(b"bg-nav app-files", page)
+            self.assertNotIn(b"dummy_password", page)
+            status, headers, _ = self.request(port, ENTRY + "auth.php?action=logout", cookie=cookie)
+            self.assertEqual((status, headers["Location"]), (302, "https://www.boldgrid.com/central/cloud-wordpress"))
 
-            status, headers, _ = self.request(port, ENTRY + "auth.php", {"token": "bad-token"})
-            self.assertEqual((status, headers["Location"]), (302, "https://cloudwp.dev"))
+            self.assert_deny(self.request(port, ENTRY + "auth.php", {
+                "token": "token", "path": "files.php", "origin": "https://portal.example.test/",
+                "site_id": "site", "connect_key": "other-key",
+            }))
+
+            self.assert_deny(self.request(port, ENTRY + "auth.php", {"token": "bad-token"}))
 
 
 if __name__ == "__main__":

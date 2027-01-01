@@ -41,7 +41,7 @@ Central API and portal URLs, branding, navigation paths, and cookie scope.
 Overrides replace whole top-level keys, so a `brand` override must supply the
 complete `brand` array. An `env = development` override does not bypass login.
 
-GoAccess must generate `/usr/share/nginx/html/goaccess/report.html` for the
+GoAccess must generate `/var/lib/cloud-apps/goaccess/report.html` for the
 Access Logs page. Serve the report through Cloud Apps rather than publishing it
 as an unprotected static file.
 
@@ -125,11 +125,14 @@ composer validate --strict
 git ls-files -z '*.php' | xargs -0 -n1 php -l
 python3 tests/smoke.py
 python3 tests/signed_launch.py
+python3 tests/legacy_binding.py
 ```
 
 The smoke test starts a PHP server on loopback and checks the legacy and current
 route redirects. The signed launch tests use temporary site fixtures with PHP's
-outbound HTTP functions disabled. To exercise the real verifier with ephemeral
+outbound HTTP functions disabled. The legacy binding tests mock Central as
+always valid and check that mismatched local credentials, staging origin
+rewrites, GoAccess report execution, and Adminer credential leaks are rejected. To exercise the real verifier with ephemeral
 RSA test keys (requires `openssl` on `PATH`), run:
 
 ```sh
